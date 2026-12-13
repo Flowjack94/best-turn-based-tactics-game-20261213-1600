@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penjaga Teras — Turn-Based Tactics</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #16211a; color: #e7e5d8; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { width: 1280px; margin: 0 auto; padding: 10px 14px; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 6px 2px 10px; border-bottom: 2px solid #3f6212; }
+  header h1 { font-size: 26px; letter-spacing: 1px; color: #facc15; }
+  header .sub { font-size: 13px; color: #a3b18a; }
+  header .spacer { flex: 1; }
+  header .pill { background: #1e3a24; border: 1px solid #4d7c0f; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  header .pill.phase-you { color: #86efac; }
+  header .pill.phase-foe { color: #fca5a5; }
+  header .pill.phase-over { color: #facc15; }
+  #main { display: flex; gap: 14px; margin-top: 12px; }
+  #boardWrap { position: relative; width: 768px; height: 576px; flex: none; }
+  #board { display: block; width: 768px; height: 576px; background: #b99f63; border: 3px solid #3f6212; border-radius: 6px; cursor: pointer; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(10, 20, 12, 0.82); border-radius: 6px; text-align: center; }
+  #overlay.hidden { display: none; }
+  #overlayTitle { font-size: 64px; letter-spacing: 4px; }
+  #overlayTitle.win { color: #4ade80; }
+  #overlayTitle.lose { color: #f87171; }
+  #overlayText { font-size: 16px; max-width: 520px; line-height: 1.5; color: #e7e5d8; }
+  #overlayHint { font-size: 13px; color: #a3b18a; }
+  aside { width: 470px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+  section { background: #1e2b20; border: 1px solid #3f6212; border-radius: 8px; padding: 10px 12px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: #a3b18a; margin-bottom: 6px; }
+  #turnOrder { list-style: none; }
+  .order-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 5px; font-size: 13px; }
+  .order-row.order-current { background: #3f6212; font-weight: 700; }
+  .order-row.order-foe { opacity: 0.85; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .order-name { flex: 1; }
+  .order-hp { color: #d1d5db; }
+  .order-state { color: #a3b18a; font-size: 12px; }
+  #unitPanel h3 { font-size: 16px; margin-bottom: 4px; }
+  #unitPanel .stats { font-size: 13px; color: #d1d5db; }
+  #unitPanel .status-line { font-size: 12px; color: #a3b18a; margin: 4px 0 8px; }
+  #unitPanel button { width: 100%; }
+  .muted { font-size: 13px; color: #9ca3af; }
+  .preview-line { font-size: 15px; }
+  .preview-line b { color: #facc15; }
+  .mods { font-size: 12px; color: #a3b18a; margin-top: 4px; }
+  #log { list-style: none; font-size: 12.5px; line-height: 1.45; max-height: 118px; overflow: hidden; }
+  #log li { padding: 2px 0; border-bottom: 1px solid #2c3d2f; }
+  .log-good { color: #86efac; }
+  .log-bad { color: #fca5a5; }
+  .log-warn { color: #fcd34d; }
+  .log-info { color: #d1d5db; }
+  #buttons { display: flex; gap: 8px; }
+  button { background: #4d7c0f; color: #fff; border: none; border-radius: 6px; padding: 10px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  button:hover:not(:disabled) { background: #65a30d; }
+  button:disabled { background: #374151; color: #9ca3af; cursor: default; }
+  #endTurn { flex: 1; }
+  #restart, #sound { background: #365314; }
+  footer { margin-top: 10px; font-size: 12px; color: #a3b18a; line-height: 1.6; }
+  footer b { color: #e7e5d8; }
+  #errlog, #selftest { font-size: 11px; color: #f87171; white-space: pre-wrap; }
+  #selftest { color: #86efac; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🌾 PENJAGA TERAS</h1>
+    <span class="sub">Taktik giliran di kampung sawah — usir Tikus Rawa!</span>
+    <span class="spacer"></span>
+    <span class="pill" id="roundLabel">Ronde 1</span>
+    <span class="pill phase-you" id="phaseLabel">Giliranmu</span>
+    <span class="pill" id="enemyCount">Musuh tersisa: 6 / 6</span>
+    <span class="pill" id="heroCount">Penjaga tersisa: 4 / 4</span>
+  </header>
+  <div id="main">
+    <div id="boardWrap">
+      <canvas id="board" width="768" height="576"></canvas>
+      <div id="overlay" class="hidden">
+        <div id="overlayTitle" class="win">MENANG!</div>
+        <div id="overlayText"></div>
+        <div id="overlayHint">Tekan Enter atau tombol Mulai Ulang untuk bermain lagi.</div>
+      </div>
+    </div>
+    <aside>
+      <section>
+        <h2>⚔ Urutan Giliran</h2>
+        <ol id="turnOrder"></ol>
+      </section>
+      <section id="unitPanel"></section>
+      <section id="previewPanel"></section>
+      <section>
+        <h2>📜 Catatan Pertempuran</h2>
+        <ol id="log"></ol>
+      </section>
+      <div id="buttons">
+        <button id="endTurn">Akhiri Giliran (Spasi)</button>
+        <button id="restart">Mulai Ulang</button>
+        <button id="sound">Suara: Nyala</button>
+      </div>
+    </aside>
+  </div>
+  <footer>
+    <b>Cara main:</b> Klik penjaga → petak <b style="color:#60a5fa">biru</b> untuk bergerak, klik musuh dalam jangkauan <b style="color:#f87171">merah</b> untuk menyerang.
+    Keyboard: panah gerakkan kursor · Enter pilih/konfirmasi · Tab ganti penjaga · Spasi akhiri giliran · Esc batal.
+    <b>Medan:</b> Sawah memperlambat &amp; melindungi (-15% kena) · Bukit memberi +15% kena &amp; +2 dmg · Air tak bisa dilewati — dorong musuh ke air!
+  </footer>
+  <div id="errlog"></div>
+  <div id="selftest"></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
